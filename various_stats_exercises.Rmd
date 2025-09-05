@@ -1,0 +1,233 @@
+---
+title: "Various stats exercises."
+author: "Peter Osorio"
+output: pdf_document
+---
+
+```{r setup, include=TRUE}
+library(glmnet)
+library(mlbench)
+library(haven)
+library(MASS)
+library(survival)
+library(survminer)
+
+```
+
+
+CONTEXT - HOUSE VALUES IN BOSTON, CIRCA 1970
+
+This dataset was obtained through the mlbench package, which contains a subset of data sets available through the UCI Machine Learning Repository. From the help file:
+
+Housing data for 506 census tracts of Boston from the 1970 census. The dataframe BostonHousing contains the original data by Harrison and Rubinfeld (1979).
+
+The original data are 506 observations on 14 variables, medv being the target variable:
+
+Continuous variables:
+
+crim	    per capita crime rate by town 
+zn       	proportion of residential land zoned for lots over 25,000 sq.ft  
+indus   	proportion of non-retail business acres per town
+nox	      nitric oxides concentration (parts per 10 million)
+rm	      average number of rooms per dwelling
+age	      proportion of owner-occupied units built prior to 1940
+dis	      weighted distances to five Boston employment centres
+rad	      index of accessibility to radial highways
+tax	      full-value property-tax rate per USD 10,000
+ptratio	  pupil-teacher ratio by town
+b	        1000(B - 0.63)^2 where B is the proportion of blacks by town
+lstat	    percentage of lower status of the population
+medv	    median value of owner-occupied homes in USD 1000's
+
+Categorical variables: 
+
+chas	    Charles River dummy variable (= 1 if tract bounds river; 0 otherwise)
+
+```{r}
+
+data(BostonHousing) # loads the BostonHousing dataset into memory from the mlbench package
+
+str(BostonHousing)
+
+```
+
+70 training / 30 testing
+
+```{r}
+
+n <- nrow(BostonHousing) 
+
+```
+
+
+
+```{r}
+
+set.seed(202211) 
+
+```
+
+
+
+```{r}
+
+tvt2.rep <- rep(0:2,c(round(n*.2),round(n*.2),n-2*round(n*.2)))
+
+tvt2.rep
+
+table(tvt2.rep)
+
+tv.split <- rep(0:1,c(round(n*.2),n-round(n*.2)))
+table(tv.split)
+
+```
+
+
+```{r}
+
+set.seed(202211)
+
+tv.split <- sample(rep(rep(0:1,c(round(n*.2),n-round(n*.2)))),n)
+dat.train <- BostonHousing[tv.split==1,] 
+dat.test <- BostonHousing[tv.split==0,] 
+
+```
+
+Cross-validated ridge regression
+
+```{r}
+
+
+X.train <- model.matrix(as.formula(medv~.), data=dat.train)
+X.train<-X.train[,-1]
+Y.train<- dat.train$medv
+
+
+set.seed(202211)
+
+cvfit.house.ridge <- cv.glmnet(x=X.train, y=Y.train, alpha=0)
+
+```
+
+lambda.min with coefficients
+
+```{r}
+
+
+cvfit.house.ridge$lambda.min
+
+coef(cvfit.house.ridge, s = "lambda.min")
+
+
+```
+
+Mean squared prediction error for lamdba min
+
+```{r}
+
+
+X.test = model.matrix(medv~.,data=dat.test) 
+X.test<-X.test[,-1] 
+Y.test = dat.test$medv 
+
+cvridge.lambda.min.preds <- predict(cvfit.house.ridge, newx=X.test, s = cvfit.house.ridge$lambda.min)
+
+MSPE <- mean((cvridge.lambda.min.preds-Y.test)^2)
+MSPE
+
+```
+
+CONTEXT - DRINKING AND SENSATION-SEEKING
+
+A study is described in Coxe, West, and Aiken (2009) where 400 college students were asked how many alcoholic beverages they had consumed during the previous Saturday. They also completed an eight-item subscale on the Revised NEO Personality Inventory that measures sensation-seeking.
+
+Variables contained in this data set:
+
+case: The participant ID
+y: The number of drinks the participant reported drinking the previous Saturday
+sensation: The participant's mean score on the eight-item sensation-seeking subscale
+gender: The participant's gender (0 = female, 1 = male)
+
+
+```{r}
+
+drinking <- read_sas("drinking_coxe_west_aiken.sas7bdat")
+drinking <- drinking[,2:3]
+str(drinking)
+
+```
+
+Poisson model, a quasipossion model, and a negative binomial model.
+
+Poisson model
+```{r}
+
+model.poisson <- glm(y~., data = drinking, family = poisson)
+
+summary(model.poisson)
+
+```
+
+Quasipoisson model
+```{r}
+
+model.quasipoisson <- glm(y~., data = drinking, family = quasipoisson)
+
+summary(model.quasipoisson)
+
+```
+
+Negative binomial model
+```{r}
+
+model.nb <- glm.nb(y~., data = drinking)
+
+summary(model.nb)
+
+```
+
+The outcome of interest is time to death of sheep. Each sheep received some level of anti-parasite treatment; A and B contained actual anti-parasite ingredients and C was a placebo (i.e., no active ingredient in the treatment).
+
+```{r}
+
+sheep<-read.csv("sheep.deaths.csv")
+
+with(sheep,plot(survfit(Surv(death,status)~group),lty=c(1,3,5),xlab="Age at Death (months)"))
+legend("topright", c("A", "B","C"), lty = c(1,3,5))
+
+
+```
+
+```{r}
+
+
+model<-survreg(Surv(death,status)~group, dist="exponential",data=sheep)
+summary(model)
+```
+
+```{r}
+
+
+plot(survfit(Surv(sheep$death,sheep$status)~sheep$group),lty=c(1,3,5),xlab="Age at Death (months)")
+legend("topright", c("A", "B","C"), lty = c(1,3,5))
+
+points(1:50,
+       1-pexp(1:50,rate=1/exp(model$coefficients[1])),
+       type="l",
+      lty=1)
+# The survival curve S(t) for group B.
+points(1:50,
+       1-pexp(1:50,rate=1/exp(sum(model$coefficients[c(1,2)]))),
+       type="l",
+      lty=3)
+# The survival curve S(t) for group C.
+points(1:50,
+1-pexp(1:50,rate=1/exp(sum(model$coefficients[c(1,3)]))),
+       type="l",
+      lty=5)
+
+```
+
+Kaplan Meier plot with censored outcomes based on sheep death.
+Accelerated failure time model with significant differenced based on p-value.
+Exponential fitting of data.

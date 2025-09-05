@@ -1,0 +1,355 @@
+---
+title: "ANOVA, regression, logistic models"
+author: "Peter Osorio"
+output: pdf_document
+---
+
+```{r setup, include=TRUE}
+knitr::opts_chunk$set(echo = TRUE)
+library(leaps)
+library(ggplot2)
+library(ggpubr)
+library(car)
+
+```
+
+## Basic ANOVA
+
+A tire manufacturing company wants to know if different formulations of tire rubber result in differences in tire durability. They are interested in four different rubber formulations ("form"). To test this, 20 tires of each rubber formulation are selected for testing. Aside from the rubber formulation, all 80 tires in this experiment are otherwise exactly the same. The durability of each tire is tested using a durability machine, which mimics the forces and stress a tire is exposed to when installed in a standard sedan driving down a flat asphalt road at 60 miles per hour. The machines tracks how many miles the tire has "traveled" based on the number of rotations of the tire. The durability test stops when the tire's structure fails, which is when the durability machine records the number of traveled miles ("miles").
+
+```{r }
+
+tires <- read.csv("Q1data.csv", header=TRUE, sep=",")
+tires$form <- as.factor(tires$form)
+str(tires)
+
+```
+
+# Assessing the normality of groups assumption
+
+Assessing the assumption of normality in two ways: quantitatively and visually.
+
+*quantitative* assessment of the normality assumption
+  
+```{r }
+
+model <- lm(miles ~ form, data = tires)
+residuals <- residuals(model)
+shapiro.test(residuals)
+
+```
+
+*visual* assessment of the normality assumption
+
+```{r }
+
+ggqqplot(residuals, title = "Q-Q Plot of Tire Form residuals")
+
+```
+
+# Assessing the equality of variances of groups assumption
+
+*quantitative* assessment of the equality of variances assumption
+  
+```{r }
+
+leveneTest(miles~form, data=tires)
+
+```
+
+*visual* assessment of the equality of variances assumption
+
+```{r }
+
+ggplot(dat=tires,aes(x=form,y=miles))+geom_boxplot()+geom_jitter(width=.2,height=0)
+
+```
+
+# Fitting the ANOVA model
+
+do different formulations of tire rubber have different durability?
+
+```{r }
+
+tires.aov <-  aov(miles ~ form, data = tires)
+summary(tires.aov)
+
+```
+
+# Interpreting the ANOVA results
+
+The null hypothesis is that the groups come from populations with equal means. The alternative hypothesis is that at least one group has a significantly different mean from the other 3. There is no evidence to suggest that there are differences in mean durability across tire formulations.
+
+## Multifactor ANOVA
+
+A health researcher designed an experiment to test the effects of two medications, Lowesterol and Lipidown, on LDL cholesterol levels of people who had been diagnosed as having high cholesterol but no other health problems. He recruited 160 participants, all of whom took two pills each day for 90 days. For 40 participants, both pills were placebos. For 40 participants, one pill contained Lowesterol and the other pill was a placebo. For 40 participants, one pill contained Lipidown and the other pill was a placebo. For the last 40 participants, one pill contained Lowesterol and the other contained Lipidown.
+
+```{r }
+
+drugs <- read.csv("Q2data.csv", header=TRUE, sep=",")
+
+drugs$lowesterol <- as.factor(drugs$lowesterol)
+drugs$lipidown <- as.factor(drugs$lipidown)
+
+str(drugs)
+
+```
+
+# Fitting the factorial ANOVA model
+
+
+```{r }
+
+drugs.aov <- aov(post.ldl~lowesterol*lipidown, drugs)
+summary(drugs.aov)  
+  
+```
+
+## Multiple Regression
+
+A security firm contracted by a shopping district wants to examine the factors that contribute to "loss" (theft of money or goods by customers or employees of a store) in the 200 stores in the shopping district. They have four pieces of information about each store: the amount of loss in dollars ("loss", continuous), the area of the store in square feet ("area", continuous), the average number of people who walk into the store on a weekly basis ("traffic", continuous), and whether the store is primarily a retail-oriented store (retail=1) or a service-oriented store (retail=0).
+
+
+```{r }
+
+mall <- read.csv("Q3data.csv", header=TRUE, sep=",")
+
+mall$retail <- as.factor(mall$retail)
+
+str(mall)
+
+```
+
+# Part 1: Fitting the regression model
+
+Outcome: loss 
+
+Predictors: retail
+            area
+            traffic 
+
+```{r }
+
+mall.reg <- lm(loss ~ retail + area + traffic, data = mall)
+summary(mall.reg)
+
+```
+
+
+# Part 2: Checking diagnostic plots
+
+```{r }
+
+plot(mall.reg)
+
+```
+
+There is a highly influential observation that appears to be violating assumptions of equal variance.
+
+
+# Part 3: Re-fitting the regression model
+
+```{r }
+
+mall.filter <- mall[-200,]
+mall.reg.change <- lm(loss ~ retail + area + traffic, data = mall.filter)
+summary(mall.reg.change)  
+  
+```
+
+Displaying the updated diagnostic plots
+
+```{r }
+
+plot(mall.reg.change)
+
+```
+
+
+# Interpreting the re-fitted regression model
+
+The predicted loss for a service-oriented store with an area of zero square feet and average weekly traffic of zero people is $3.60. 
+
+Holding area and average weekly traffic constant, the predicted loss for a retail-oriented store is $4.95 higher than for a service-oriented store. 
+
+
+---
+
+## Automated model selection
+
+```{r }
+
+many.var <- read.csv("Q4data.csv", header=TRUE, sep=",")
+
+str(many.var)
+
+```
+
+# Forward selection
+
+```{r }
+
+full.model.fwd = as.formula("y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8")
+null.model.fwd = lm(y ~ 1, data = many.var)
+
+forward.model <- step(null.model.fwd,scope=full.model.fwd,direction="forward",trace=1)
+
+```
+
+The model selected by forward selection:
+
+```{r }
+
+summary(forward.model)
+
+```
+
+
+# Part 2: Backward selection
+
+
+```{r }
+
+full.model.back = lm(y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8, data = many.var)
+null.model.back = as.formula("y ~ 1")
+
+backward.model <- step(full.model.back,scope=null.model.back,direction="backward",trace=1)
+
+
+```
+
+The model selected by backward selection:
+
+```{r }
+
+summary(backward.model)
+
+```
+
+# Best subsets selection
+
+
+
+```{r }
+
+full <- full.model.fwd
+full
+
+x<-model.matrix(full, data=many.var)
+y<-many.var$y
+x.nointercept = x[,2:ncol(x)]
+
+```
+
+
+```{r }
+
+best<-regsubsets(x=x.nointercept, y=y, method="exhaustive", nvmax=9)
+
+```
+
+
+```{r }
+
+summary(best)
+
+
+```
+
+
+```{r }
+
+summary(best)$bic
+
+```
+
+```{r }
+
+bestsubsets.min <- which.min(summary(best)$bic)
+bestsubsets.vars <- summary(best)$which[bestsubsets.min,]
+print(bestsubsets.vars)
+bestsubsets.model <- lm(y ~ x1 + x2 + x3 + x4 + x7, data = many.var)
+summary(bestsubsets.model)
+```
+
+
+
+## Nested model selection
+
+```{r }
+
+Q5.var <- read.csv("Q5data.csv", header=TRUE, sep=",")
+str(Q5.var)
+
+```
+
+# Identifying nested models
+
+
+```{r }
+
+model.1 = lm(y~x1, data=Q5.var)
+model.2 = lm(y~x1+x2, data=Q5.var)
+model.3 = lm(y~x1+x3, data=Q5.var)
+model.4 = lm(y~x1+x2+x3, data=Q5.var)
+model.5 = lm(y~x1+x2+x3+x1:x2+x1:x3+x2:x3+x1:x2:x3, data=Q5.var)
+
+summary(model.1)
+summary(model.2)
+summary(model.3)
+summary(model.4)
+summary(model.5)
+
+
+```
+
+
+
+```{r }
+
+model.new <- lm(y~x1+x2+x3+x1:x2+x1:x3+x2:x3, data=Q5.var)
+
+summary(model.new)
+
+```
+
+# Nested model testing
+
+```{r }
+
+m2.vs.new <- anova(model.2,model.new)
+m2.vs.new
+
+```
+
+```{r }
+
+new.vs.m5 <- anova(model.new,model.5)
+new.vs.m5
+
+```
+
+
+
+
+## Basic logistic regression
+
+A state public health agency wants to investigate the presence of dangerous amounts of lead in drinking water across households within the state. Investigators collected tap water samples from 150 single-family homes and obtained information about each house. Based on advice from an environmental agency, the investigators classified a tap water sample as being safe if it had levels below 15 parts per billion (danger=0) or potentially dangerous if it had levels equal to or greater than 15 parts per billion (danger=1). In addition, they tested the "hardness" (i.e, presence of dissolved calcium, magnesium, and other minerals) of the water sample, which they categorized as being low (hard=0) or high (hard=1). They also noted the age of the house in years and the location type of the house (urban, suburban, or rural).
+```{r }
+
+lead <- read.csv("Q6data.csv", header=TRUE, sep=",")
+
+str(lead)
+
+```
+
+# Fitting a logistic model
+
+
+
+```{r }
+
+danger.model <- glm(danger ~ age + loc + hard, data = lead, family = binomial)
+summary(danger.model)
+
+```
